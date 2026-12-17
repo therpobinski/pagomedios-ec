@@ -1,3 +1,5 @@
+import { expect, describe, test } from '@jest/globals'
+import PagoMediosErrorEc from '../src/pagomedios-ec-error'
 import generetePayment, {
   getStatusLinkPayment,
   reversePayment,
@@ -5,11 +7,21 @@ import generetePayment, {
   formatBody,
   getPayment,
   Data,
+  AuthOptions,
 } from '../src/pagomedios-ec'
-import { expect, describe, test } from '@jest/globals'
-import PagoMediosErrorEc from '../src/pagomedios-ec-error'
 
-const token = process.env.TOKEN || 'error-sin-token'
+/**
+ * Las pruebas solo apuntan al ambiente de pruebas (`test`), con las
+ * credenciales de las variables de entorno.
+ */
+const auth: AuthOptions = {
+  credentials: {
+    user: process.env.PAGOMEDIOS_USER || '',
+    password: process.env.PAGOMEDIOS_PASSWORD || '',
+    secret: process.env.PAGOMEDIOS_SECRET || '',
+  },
+  environment: 'test',
+}
 
 function makeBody ({ CIInc = false, bodyInc = false, tax = 0.15 }) {
   return {
@@ -33,7 +45,7 @@ function errorConnection(e: any) {
   expect(typeof e.message).toEqual('string')
 }
 
-describe.only('Formateo de datos y calculos', () => {
+describe('Formateo de datos y calculos', () => {
   test('Prueba de calculos exitosos', () => {
     const data = formatBody({
       companyType: 'Persona Natural',
@@ -57,7 +69,7 @@ describe('obtener token de pago', () => {
   test('solicitud correcta con datos validados', async () => {
     try {
       const data: Data = makeBody({})
-      const res = await generetePayment(data, token)
+      const res = await generetePayment(data, auth)
       expect(res.status).toBe(201)
       expect(res.success).toBe(true)
       expect(res.data).toHaveProperty('url')
@@ -66,9 +78,10 @@ describe('obtener token de pago', () => {
   })
 
   test('solicitud erronea, con impuestos erroneos', async () => {
+    expect.assertions(3)
     try {
       const data: Data = makeBody({ tax: 0.12 })
-      const res = await generetePayment(data, token)
+      const res = await generetePayment(data, auth)
     } catch (e: any) {
       expect(e).toBeInstanceOf(Error)
       expect(e.type).toBe(PagoMediosErrorEc.TAX_INCORRECT)
@@ -77,9 +90,10 @@ describe('obtener token de pago', () => {
   })
 
   test('solicitud erronea con cédula incorrecta', async () => {
+    expect.assertions(3)
     try {
       const data: Data = makeBody({ CIInc: true })
-      const res = await generetePayment(data, token)
+      const res = await generetePayment(data, auth)
     } catch (e: any) {
       expect(e).toBeInstanceOf(Error)
       expect(e.type).toBe(PagoMediosErrorEc.TYPE_BODY)
@@ -88,9 +102,10 @@ describe('obtener token de pago', () => {
   })
 
   test('solicitud erronea, Data incorrecta', async () => {
+    expect.assertions(3)
     try {
       const data: Data = makeBody({ bodyInc: true })
-      const res = await generetePayment(data, token)
+      const res = await generetePayment(data, auth)
     } catch (e: any) {
       expect(e).toBeInstanceOf(Error)
       expect(e.type).toBe(PagoMediosErrorEc.TYPE_BODY)
@@ -102,7 +117,10 @@ describe('obtener token de pago', () => {
 describe('obtener el estado de una transacción', () => {
   test('token existente y pago correcto', async () => {
     try {
-      const res = await getStatusLinkPayment('cha__wviPIw4Xae1WQCnheVz5179', token)
+      const res = await getStatusLinkPayment(
+        'cha_rMwPf24LTzZFak9CjGDZ6230',
+        auth,
+      )
       expect(res.success).toBe(true)
       expect(res.status).toBe(200)
       expect(res.data).toHaveProperty('id')
@@ -116,8 +134,12 @@ describe('obtener el estado de una transacción', () => {
   })
 
   test('token-id no existe', async () => {
+    expect.assertions(3)
     try {
-      const res = await getStatusLinkPayment('cha_vghUgBUvdXQwd_FsBb1k034K', token)
+      const res = await getStatusLinkPayment(
+        'cha_vghUgBUvdXQwd_FsBb1k034K',
+        auth,
+      )
     } catch (e: any) { 
       expect(e).toBeInstanceOf(Error)
       expect(e.type).toBe(PagoMediosErrorEc.ID_REQUEST)
@@ -127,7 +149,10 @@ describe('obtener el estado de una transacción', () => {
 
   test('token existente y pago incompleto', async () => {
     try {
-      const res = await getStatusLinkPayment('cha_aRbp1W3Bt9XkFyEAsmUR4067', token)
+      const res = await getStatusLinkPayment(
+        'cha_3QCQlsieHcU8_kQpcuRT6609',
+        auth,
+      )
       expect(res.success).toBe(true)
       expect(res.status).toBe(200)
       expect(res.data).toHaveProperty('id')
@@ -144,19 +169,20 @@ describe('reversar un token pagado', () => {
    * automáticos, pero el pago es manual que lo que no se puede generar un 
    * reverso automático.
    */
-  // test('reversar pago existosamente', async () => {
-  //   try {
-  //     const res = await reversePayment('cha_2RjMhp1JtxLGW2zd6czA5765', token)
-  //     expect(res.success).toBe(true)
-  //     expect(res.status).toBe(200)
-  //     expect(res.data).toHaveProperty('id')
-  //     expect(res.data).toHaveProperty('msg')
-  //   } catch (e) { errorConnection(e) }
-  // })
+  test.skip('reversar pago existosamente', async () => {
+    try {
+      const res = await reversePayment('cha_97VsBK_4qJ9Si9sQyPjw7030', auth)
+      expect(res.success).toBe(true)
+      expect(res.status).toBe(200)
+      expect(res.data).toHaveProperty('id')
+      expect(res.data).toHaveProperty('msg')
+    } catch (e) { errorConnection(e) }
+  })
 
   test('reversar pago inexistente', async () => {
+    expect.assertions(3)
     try {
-      const res = await reversePayment('cha_aRbp1W3Bt9XkFyEAsmUR0000', token)
+      const res = await reversePayment('cha_aRbp1W3Bt9XkFyEAsmUR0000', auth)
     } catch (e: any) {
       expect(e).toBeInstanceOf(Error)
       expect(e.type).toBe(PagoMediosErrorEc.NOT_FOUND)
@@ -166,7 +192,7 @@ describe('reversar un token pagado', () => {
 
   test('pago reversado', async () => {
     try {
-      const res = await getStatusLinkPayment('cha_2RjMhp1JtxLGW2zd6czA5765', token)
+      const res = await getStatusLinkPayment('cha_97VsBK_4qJ9Si9sQyPjw7030', auth)
       expect(res.success).toBe(true)
       expect(res.status).toBe(200)
       expect(res.data).toHaveProperty('id')
@@ -176,8 +202,9 @@ describe('reversar un token pagado', () => {
   })
 
   test('pago no se puede reversar por falta de pago', async () => {
+    expect.assertions(3)
     try {
-      const res = await reversePayment('cha_aRbp1W3Bt9XkFyEAsmUR4067', token)
+      const res = await reversePayment('cha_3QCQlsieHcU8_kQpcuRT6609', auth)
     } catch (e: any) {
       expect(e).toBeInstanceOf(Error)
       expect(e.type).toBe(PagoMediosErrorEc.NOT_FOUND)
@@ -189,7 +216,7 @@ describe('reversar un token pagado', () => {
 describe('Obtener pagos', () => {
   test('Obtener un solo pago', async () => {
     try {
-      const res = await getPayment(token, { id: 'cha_aRbp1W3Bt9XkFyEAsmUR4067' })
+      const res = await getPayment(auth, { id: 'cha_rMwPf24LTzZFak9CjGDZ6230' })
       expect(res.success).toBe(true)
       expect(res.status).toBe(200)
       expect(res).toHaveProperty('statusSchema')
@@ -202,8 +229,9 @@ describe('Obtener pagos', () => {
   })
 
   test('Obtener un pago inexistente', async () => {
+    expect.assertions(3)
     try {
-      const res = await getPayment(token, { id: 'cha_XAxITohqD4AQITLMx4X7049E' })
+      const res = await getPayment(auth, { id: 'cha_XAxITohqD4AQITLMx4X7049E' })
     } catch (e: any) {
       expect(e).toBeInstanceOf(Error)
       expect(e.type).toBe(PagoMediosErrorEc.NOT_FOUND)
@@ -213,7 +241,7 @@ describe('Obtener pagos', () => {
 
   test('Obtener varios pagos', async () => {
     try {
-      const res = await getPayment(token)
+      const res = await getPayment(auth)
       expect(res.success).toBe(true)
       expect(res.status).toBe(200)
       expect(res).toHaveProperty('statusSchema')
@@ -226,7 +254,7 @@ describe('Obtener pagos', () => {
 describe('Obtener configuraciones de tarjetas', () => {
   test('Obtiene las configuraciones de la cuenta prueba', async () => {
     try {
-      const res = await getSettings(token)
+      const res = await getSettings(auth)
       expect(res.success).toBe(true)
       expect(res.status).toBe(200)
       expect(typeof res.data === 'object').toBe(true)

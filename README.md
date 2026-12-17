@@ -4,7 +4,7 @@
 ![Testing](https://github.com/therpobinski/pagomedios-ec/workflows/Testing/badge.svg)
 
 Es una libreria para facilitar la integración con 
-[Pago Medios Ecuador](https://services.abitmedia.cloud/pagomedios-v2), la 
+[Pago Medios Ecuador](https://docs.abitmedia.cloud/pagomedios-referencia-api-v2), la 
 cual permitira un ágil cobro por medio de pagos electrónicos, como tarjetas 
 de crédito.
 
@@ -20,9 +20,39 @@ Estas son las funciones que se encuentran integradas en la actual versión.
   - Obtener pagos (uno o varios)
   - Obtener las configuraciones de la empresa
 
-## Entornos integrados
-  Es necesario solicitar el `token` tanto de pruebas como de `producción` para cada comercio que necesite integrarse.
-  - **Producción y Pruebas:** Será necesario enviar el parámetro `access-token` proporcionado por PagoMediosEc.
+## Autenticación y entornos
+  Cada comercio recibe de PagoMedios sus credenciales: `user` (email), `password` y `secret` (`client_secret`). Las credenciales de pruebas y de producción son distintas.
+
+  Todas las funciones reciben un objeto `auth` con esas credenciales. Con él, la librería solicita un token de acceso nuevo antes de cada petición, así que ya no es necesario manejar el token manualmente.
+
+```ts
+type AuthOptions = {
+  credentials: {
+    user: string     // Email del usuario del comercio
+    password: string // Contraseña del usuario del comercio
+    secret: string   // client_secret entregado por PagoMedios
+  }
+  environment?: 'production' | 'test' // Por defecto 'production'
+}
+```
+
+  El `environment` define tanto el servidor donde se genera el token como la API de pagos:
+
+| Ambiente | Token | API de pagos |
+|---|---|---|
+| `'production'` (por defecto) | `https://auth.abitmedia.cloud` | `https://api.abitmedia.cloud` |
+| `'test'` | `https://sandbox-sso.abitmedia.cloud` | `https://api.sandbox.abitmedia.cloud` |
+
+```js
+const auth = {
+  credentials: {
+    user: 'comercio@ejemplo.com',
+    password: '${Contraseña-del-comercio}',
+    secret: '${Secret-proporcionado-por-PagoMediosEc}',
+  },
+  environment: 'test', // Omitir para producción
+}
+```
 
 ## Instalación
 
@@ -30,13 +60,30 @@ Estas son las funciones que se encuentran integradas en la actual versión.
 $ npm install pagomedios-ec
 ```
 
+## Obtener token de acceso
+No es necesario llamarla antes de las demás funciones, porque cada una solicita su propio token. Es útil para validar las credenciales de un comercio al configurarlo.
+
+```js
+import { getAccessToken } from 'pagomedios-ec'
+const token = await getAccessToken(auth)
+```
+
+## Errores
+Los errores se lanzan como `PagoMediosErrorEc`, con el código en la propiedad `type`:
+  - `TYPE_CREDENTIALS` (`2`): credenciales faltantes o incorrectas, ambiente inexistente, o la API rechazó el token (401).
+  - `TYPE_CONNECTION` (`3`): error de red, servidor de autenticación no disponible (5xx), respuesta no JSON del servidor de autenticación (por ejemplo, un bloqueo del firewall) o tiempo de espera superado (30 segundos) al obtener el token.
+  - `TYPE_BODY` (`5`): datos incorrectos en la petición.
+  - `TAX_INCORRECT` (`6`): impuesto no permitido.
+  - `PATH_INCORRECT` (`7`): la respuesta de la API no es JSON.
+  - `NOT_FOUND` (`404`): el registro no existe.
+
 ## License
 
 MIT
 
 ## Crear solicitud de pago
 Este es un ejemplo simple para la creación de una solicitud de pago, para esto será necesario construir el `BODY` detallado a continuación en formato `JSON` (Parámetros POST).
-El segundo parámetro es el `access-token`, el cual se envia en caso de querer hacerlo en producción o pruebas.
+El segundo parámetro es el objeto `auth` con las credenciales del comercio (ver [Autenticación y entornos](#autenticación-y-entornos)).
 * El `amount` que se enviaba en versiones anteriores, ahora se calculará de manera automática, este se calcula de la siguiente manera:
 `amount = amountWithoutTax + (tax_value + amountWithTax)` y con 2 decimales que son solicitados por el SRI.
 * El `tax_value` hace referencia a el valor correspondiente con: `amountWithTax * tax`
@@ -44,7 +91,6 @@ El segundo parámetro es el `access-token`, el cual se envia en caso de querer h
 ```js
 import generetePayment from 'pagomedios-ec'
 
-const access-token = '${TuTokenAccess-Proporcionado-por-PagoMediosEc}'
 type body = { 
   integration: boolean
   companyType: 'Persona Natural' | 'Empresa'
@@ -78,7 +124,7 @@ Donde:
   * 1: Generar factura electrónica (Debe tener configurado su cuenta en FacturaSoft)
 `settings`: Solo acepta un array de `string` los cuales son los IDs de las tarjetas configuradas en tu cuenta de Pago Medios.
 
-const data = await generetePayment(body, access-token)
+const data = await generetePayment(body, auth)
 ```
 
 ***Ejemplo de respuesta***
@@ -97,12 +143,11 @@ const data = await generetePayment(body, access-token)
  
  Se envia como parámetros:
   * `id`: Es el `tokenID` que se obtiene en la `generatePayment`
-  * `access-token`: En caso de ser en producción se envia el `token` proporcionado por pago medios.
+  * `auth`: Credenciales del comercio y ambiente.
 
 ```js
 import { getStatusLinkPayment } from 'pagomedios-ec'
-const access-token = '${TuTokenAccess-Proporcionado-por-PagoMediosEc}'
-const data = await getStatusLinkPayment(id, access-token)
+const data = await getStatusLinkPayment(id, auth)
 ```
 
 ***Ejemplo de respuesta***
@@ -122,14 +167,13 @@ const data = await getStatusLinkPayment(id, access-token)
 
 ## Obtener una o varias solicitudes de pagos
 Se envia como parámetros:
-  * `access-token`: En caso de ser en producción se envia el `token` proporcionado por pago medios.
+  * `auth`: Credenciales del comercio y ambiente.
   * `query`: Es un objeto, el cual será el filtro para obtener los pago que se necesiten. Este puede enviar un `id` con el `tokenID` del pago. No es obligación enviar este parámetro. Puede ser `undefined`
 
 ```js
 import { getPayment } from 'pagomedios-ec'
-const access-token = '${TuTokenAccess-Proporcionado-por-PagoMediosEc}'
 const query = { id: 'cha_XAxITohqD4AQITLMx4X70492' }
-const data = await getPayment(access-token, query)
+const data = await getPayment(auth, query)
 ```
 
 ***Ejemplo de respuesta***
@@ -192,12 +236,11 @@ En caso de obtener vario, no es necesario enviar la `query.id`, puede enviar otr
 
 Se envia como parámetro:
   * `id`: Es el `TokenID` que se generá en la creación de la solicitud de pago.
-  * `access-token`: En caso de ser en producción se envia el `token` proporcionado por pago medios.
+  * `auth`: Credenciales del comercio y ambiente.
 
 ```js
 import { reversePayment } from 'pagomedios-ec'
-const access-token = '${TuTokenAccess-Proporcionado-por-PagoMediosEc}'
-const data = await reversePayment(id, access-token)
+const data = await reversePayment(id, auth)
 ```
 
 ***Ejemplo de respuesta***
@@ -217,8 +260,7 @@ Esta petición permite obtener las configuraciones realizadas en nuestra cuenta 
 
 ```js
 import { getSettings } from 'pagomedios-ec'
-const access-token = '${TuTokenAccess-Proporcionado-por-PagoMediosEc}'
-const data = await getSettings(access-token)
+const data = await getSettings(auth)
 ```
 
 ***Ejemplo de respuesta***
@@ -251,20 +293,25 @@ const data = await getSettings(access-token)
 
 **Crear pago**
 
-- `generetePayment(tokenPayment, accessToken)`
+- `generetePayment(body, auth)`
 
 **Consultar estado**
 
-- `getStatusLinkPayment(tokenPayment, accessToken)`
+- `getStatusLinkPayment(tokenPayment, auth)`
 
 **Obtener estado**
 
-- `getPayment(accessToken, query)`
+- `getPayment(auth, query)`
 
 **Revertir pago**
 
-- `reversePayment(tokenPayment, accessToken)`
+- `reversePayment(tokenPayment, auth)`
 
 **Obtener configuraciones**
 
-- `getSettings(accessToken)`
+- `getSettings(auth)`
+
+**Obtener token de acceso**
+
+- `getAccessToken(auth)`
+

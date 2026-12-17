@@ -1,7 +1,7 @@
 
 class PagoMediosErrorEc extends Error {
   static TYPE_UNKNOWN = 1
-  static TYPE_TOKEN = 2
+  static TYPE_CREDENTIALS = 2
   static TYPE_CONNECTION = 3
   static TYPE_STATUS = 4
   static TYPE_BODY = 5

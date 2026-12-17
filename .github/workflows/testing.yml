@@ -11,7 +11,9 @@ on:
     - release
 
 env:
-  TOKEN: ${{ secrets.TOKEN }}
+  PAGOMEDIOS_USER: ${{ secrets.PAGOMEDIOS_USER }}
+  PAGOMEDIOS_PASSWORD: ${{ secrets.PAGOMEDIOS_PASSWORD }}
+  PAGOMEDIOS_SECRET: ${{ secrets.PAGOMEDIOS_SECRET }}
 
 jobs:
   test:
@@ -20,12 +22,12 @@ jobs:
     steps:
 
     - name: Git checkout
-      uses: actions/checkout@v2
+      uses: actions/checkout@v4
 
     - name: Setup Node
-      uses: actions/setup-node@v1
+      uses: actions/setup-node@v4
       with:
-        node-version: '20.x'
+        node-version: '22.x'
 
     - name: Run npm commands
       run: |
